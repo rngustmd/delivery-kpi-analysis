@@ -84,6 +84,16 @@ def highlight_below_target(ws, df, col_name, first_row, last_row):
     )
 
 
+def show_axes(chart, x_title=None, y_title=None):
+    """openpyxl 3.1은 축을 숨김 상태로 저장하므로, 엑셀에서 축 글자가 보이게 켠다."""
+    chart.x_axis.delete = False
+    chart.y_axis.delete = False
+    if x_title:
+        chart.x_axis.title = x_title
+    if y_title:
+        chart.y_axis.title = y_title
+
+
 def title(ws, text: str, sub: str = ""):
     ws["A1"] = text
     ws["A1"].font = Font(name=FONT, size=16, bold=True, color=NAVY)
@@ -171,7 +181,7 @@ def add_monthly_charts(dash, mws, monthly, last):
                  titles_from_data=False)
     bar.set_categories(cats)
     bar.legend = None
-    bar.height, bar.width = 7.5, 12.5
+    bar.height, bar.width = 8.5, 12.5
 
     line = LineChart()
     line.title = "월별 정시배송률(%)"
@@ -181,10 +191,12 @@ def add_monthly_charts(dash, mws, monthly, last):
     for sr in line.series:
         sr.smooth = False
     line.legend = None
-    line.height, line.width = 7.5, 12.5
+    line.height, line.width = 8.5, 12.5
     line.y_axis.scaling.min = 60   # 정시배송률 축 60~100%
     line.y_axis.scaling.max = 100
 
+    show_axes(bar, "월", "주문수(건)")
+    show_axes(line, "월", "정시배송률(%)")
     dash.add_chart(bar, "A13")
     dash.add_chart(line, "G13")
 
@@ -218,6 +230,7 @@ def sheet_stage(wb, stage):
     chart.add_data(data, titles_from_data=True)
     chart.set_categories(Reference(ws, min_col=1, min_row=5, max_row=last))
     chart.height, chart.width = 7.5, 14
+    show_axes(chart, None, "리드타임(일)")
     ws.add_chart(chart, "A9")
     return ws
 
@@ -235,6 +248,7 @@ def sheet_review(wb, review):
     chart.y_axis.scaling.min = 0
     chart.y_axis.scaling.max = 5
     chart.height, chart.width = 7.5, 14
+    show_axes(chart, "지연 구간", "평균 리뷰 점수")
     ws.add_chart(chart, "A10")
     return ws
 
@@ -282,6 +296,7 @@ def sheet_distance(wb, same_state, by_region, share, ne):
     chart.add_data(Reference(ws, min_col=c1, max_col=c2, min_row=hdr, max_row=last), titles_from_data=True)
     chart.set_categories(Reference(ws, min_col=1, min_row=hdr + 1, max_row=last))
     chart.height, chart.width = 7.5, 13
+    show_axes(chart, None, "리드타임(일)")
     ws.add_chart(chart, f"{get_column_letter(table.shape[1] + 3)}4")
     return ws
 
