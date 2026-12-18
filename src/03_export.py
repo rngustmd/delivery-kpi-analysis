@@ -12,6 +12,10 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.chart.layout import Layout, ManualLayout
+from openpyxl.chart.text import RichText
+from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties
+from openpyxl.drawing.text import Font as DrawingFont
 from openpyxl.formatting.rule import CellIsRule, ColorScaleRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -84,14 +88,56 @@ def highlight_below_target(ws, df, col_name, first_row, last_row):
     )
 
 
-def show_axes(chart, x_title=None, y_title=None):
-    """openpyxl 3.1은 축을 숨김 상태로 저장하므로, 엑셀에서 축 글자가 보이게 켠다."""
+def _text(size, bold=False):
+    """차트 글자 크기·글꼴 지정용"""
+    cp = CharacterProperties(sz=int(size * 100), b=bold,
+                             latin=DrawingFont(typeface=FONT), ea=DrawingFont(typeface=FONT))
+    return RichText(p=[Paragraph(pPr=ParagraphProperties(defRPr=cp), endParaRPr=cp)])
+
+
+def _title_font(title_obj, size, bold):
+    """문자열로 넣은 제목의 글자 크기를 바꾸고, 그래프 위에 겹치지 않게 함"""
+    title_obj.overlay = False
+    for para in title_obj.tx.rich.p:
+        for run in para.r or []:
+            run.rPr = CharacterProperties(sz=int(size * 100), b=bold,
+                                          latin=DrawingFont(typeface=FONT), ea=DrawingFont(typeface=FONT))
+
+
+def show_axes(chart, x_title=None, y_title=None, y_format=None, legend_bottom=False):
+    """엑셀에서 차트가 겹치지 않게 정리한다.
+    - openpyxl 3.1은 축을 숨김 상태로 저장하므로 축 표시를 켬
+    - 제목·축 제목·범례가 그래프 위에 겹치지 않게 하고, 그래프 영역 위치를 직접 잡음
+    - 막대·선 색이 하나씩 달라지지 않게 함
+    """
+    chart.varyColors = False
     chart.x_axis.delete = False
     chart.y_axis.delete = False
+    chart.x_axis.txPr = _text(9)
+    chart.y_axis.txPr = _text(9)
+    if y_format:
+        chart.y_axis.number_format = y_format
+        chart.y_axis.numFmt.sourceLinked = False
+    if chart.title is not None:
+        _title_font(chart.title, 12, True)
     if x_title:
         chart.x_axis.title = x_title
+        _title_font(chart.x_axis.title, 9, False)
     if y_title:
         chart.y_axis.title = y_title
+        _title_font(chart.y_axis.title, 9, False)
+
+    # 그래프 영역: 위는 제목, 왼쪽은 세로축, 아래는 가로축 글자·범례 자리를 남김
+    bottom = 0.30 if x_title else 0.16
+    if legend_bottom and chart.legend is not None:
+        chart.legend.position = "b"
+        chart.legend.overlay = False
+        chart.legend.txPr = _text(9)
+        bottom += 0.12
+    top, left = 0.15, 0.15
+    chart.layout = Layout(manualLayout=ManualLayout(
+        layoutTarget="inner", xMode="edge", yMode="edge",
+        x=left, y=top, w=1 - left - 0.04, h=1 - top - bottom))
 
 
 def title(ws, text: str, sub: str = ""):
@@ -194,9 +240,10 @@ def add_monthly_charts(dash, mws, monthly, last):
     line.height, line.width = 8.5, 12.5
     line.y_axis.scaling.min = 60   # 정시배송률 축 60~100%
     line.y_axis.scaling.max = 100
+    line.y_axis.majorUnit = 10
 
-    show_axes(bar, "월", "주문수(건)")
-    show_axes(line, "월", "정시배송률(%)")
+    show_axes(bar, "월", "주문수(건)", y_format="#,##0")
+    show_axes(line, "월", "정시배송률(%)", y_format="0")
     dash.add_chart(bar, "A13")
     dash.add_chart(line, "G13")
 
@@ -230,7 +277,7 @@ def sheet_stage(wb, stage):
     chart.add_data(data, titles_from_data=True)
     chart.set_categories(Reference(ws, min_col=1, min_row=5, max_row=last))
     chart.height, chart.width = 7.5, 14
-    show_axes(chart, None, "리드타임(일)")
+    show_axes(chart, None, "리드타임(일)", y_format="0", legend_bottom=True)
     ws.add_chart(chart, "A9")
     return ws
 
@@ -248,7 +295,7 @@ def sheet_review(wb, review):
     chart.y_axis.scaling.min = 0
     chart.y_axis.scaling.max = 5
     chart.height, chart.width = 7.5, 14
-    show_axes(chart, "지연 구간", "평균 리뷰 점수")
+    show_axes(chart, "지연 구간", "평균 리뷰 점수", y_format="0.0")
     ws.add_chart(chart, "A10")
     return ws
 
@@ -296,7 +343,7 @@ def sheet_distance(wb, same_state, by_region, share, ne):
     chart.add_data(Reference(ws, min_col=c1, max_col=c2, min_row=hdr, max_row=last), titles_from_data=True)
     chart.set_categories(Reference(ws, min_col=1, min_row=hdr + 1, max_row=last))
     chart.height, chart.width = 7.5, 13
-    show_axes(chart, None, "리드타임(일)")
+    show_axes(chart, None, "리드타임(일)", y_format="0", legend_bottom=True)
     ws.add_chart(chart, f"{get_column_letter(table.shape[1] + 3)}4")
     return ws
 
