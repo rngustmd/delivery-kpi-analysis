@@ -260,7 +260,7 @@ def sheet_peak(wb, peak):
         ColorScaleRule(start_type="min", start_color="FFFFFF", end_type="max", end_color="1F6FB2"),
     )
     for c in range(2, peak.shape[1] + 1):
-        ws.column_dimensions[get_column_letter(c)].width = 7
+        ws.column_dimensions[get_column_letter(c)].width = 8.5  # 1,035처럼 네 자리 숫자도 들어가게
     return ws
 
 
